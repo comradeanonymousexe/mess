@@ -18,11 +18,16 @@ export function typeAt(m, d) {
   return t;
 }
 
-// Meals of member m on day d for meal k.
+export function isMealPaused(date) {
+  const { from, resumeOn } = CFG.mealPause;
+  return date >= from && (!resumeOn || date < resumeOn);
+}
+
+// Meals of member m on day d for meal k. A pause takes precedence over daily overrides.
 // Starts from the default (regular = CFG.perMeal, irregular = 0), then applies that day's
 // overrides oldest to newest; the last matching one wins. n == null means "back to default".
 export function cnt(m, d, k, ov) {
-  if (d < m.start || (m.end && d > m.end)) return 0;
+  if (isMealPaused(d) || d < m.start || (m.end && d > m.end)) return 0;
   const def = typeAt(m, d) === CFG.reg ? CFG.perMeal : 0;
   let c = def;
   ov.forEach(o => {

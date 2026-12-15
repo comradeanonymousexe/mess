@@ -16,6 +16,8 @@ export const CFG = {
   reg: 'নিয়মিত',             // regular type label
   irr: 'অনিয়মিত',            // irregular type label
   perMeal: 1,                // meals a regular member gets per meal slot by default
+  // Keep the start date when reopening. Set resumeOn to the first day meals resume (YYYY-MM-DD).
+  mealPause: { from: '2026-12-16', resumeOn: null },
   cur: '৳'
 };
 

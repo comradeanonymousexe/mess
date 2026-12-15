@@ -26,6 +26,7 @@ th{background:var(--ink);color:#fff;font-weight:600}
 .r{text-align:right}
 .me td{background:#d8def5;font-weight:700}
 .tag{background:var(--ink);color:#fff;padding:0 6px;font-size:13px;white-space:nowrap}
+.meal-pause{margin-bottom:12px;padding:8px 12px;border:2px solid var(--ink);background:#fff}
 .ok{color:var(--ok)}.bad{color:var(--bad)}
 .f{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;align-items:center}.f input,.f select{flex:1 1 120px}
 .f label{display:flex;align-items:center;gap:4px}.f label input{flex:none}
@@ -34,7 +35,7 @@ td input{width:64px}
 </style></head><body><div id="app"></div>
 <script type="module">
 import { CFG } from './config.js';
-import { sum, typeAt, cnt, calc, mealTable } from './logic.js';
+import { sum, typeAt, isMealPaused, cnt, calc, mealTable } from './logic.js';
 import { initializeApp, deleteApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, updatePassword } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, writeBatch, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
@@ -48,6 +49,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'
 const dt = d => d ? n(+d.slice(8)) + '/' + n(+d.slice(5, 7)) : '';
 const isD = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
 const mail = u => u.trim().toLowerCase() + '@' + CFG.domain;
+const pausedDate = 'এই তারিখে সবার মিল বন্ধ।';
 const ER = {
   'auth/email-already-in-use': 'এই ইউজারনেম আগে থেকে আছে',
   'auth/requires-recent-login': 'বের হয়ে আবার লগইন করে চেষ্টা করুন',
@@ -100,9 +102,13 @@ const Vd = () => { const a = S.adm; return (a ? `<div class=f><input id=d type=d
 const Vm = () => {
   const M = CFG.meals, ov = D.meals.filter(o => o.date == date).sort((a, b) => a.ts - b.ts);
   const rows = D.members.filter(m => m.start <= date && (!m.end || m.end >= date));
+  const paused = isMealPaused(date);
   return `<div class=f><input type=date value=${date} onchange="setDate(this.value)"></div>
-<div class=f>${M.map(k => `<button onclick="bulk('${k}',0)">সবার ${k} বন্ধ</button>`).join('')}<button onclick="bulk('*',0)">পুরো দিন বন্ধ</button><button class=o onclick="bulk('*',null)">ডিফল্টে ফেরান</button></div>
-<div class=w><table><tr><th>নাম<th>ধরন${M.map(k => `<th>${k}`).join('')}</tr>${rows.map(m => `<tr><td>${esc(m.name)}<td>${typeAt(m, date)}${M.map(k => `<td><input type=number min=0 value=${cnt(m, date, k, ov)} onchange="setMeal('${m.id}','${k}',this.value)">`).join('')}</tr>`).join('')}</table></div>`;
+${paused ? `<p class=meal-pause>${pausedDate}</p>` : `<div class=f>${M.map(k => `<button onclick="bulk('${k}',0)">সবার ${k} বন্ধ</button>`).join('')}<button onclick="bulk('*',0)">পুরো দিন বন্ধ</button><button class=o onclick="bulk('*',null)">ডিফল্টে ফেরান</button></div>`}
+<div class=w><table><tr><th>নাম<th>ধরন${M.map(k => `<th>${k}`).join('')}</tr>${rows.map(m => `<tr><td>${esc(m.name)}<td>${typeAt(m, date)}${M.map(k => {
+    const count = cnt(m, date, k, ov);
+    return `<td>${paused ? n(count) : `<input type=number min=0 value=${count} onchange="setMeal('${m.id}','${k}',this.value)">`}`;
+  }).join('')}</tr>`).join('')}</table></div>`;
 };
 
 const Vs = () => `<div class=f><input id=nm placeholder="নাম"><input id=un placeholder="ইউজারনেম (ইংরেজি)" autocapitalize=none><input id=pw placeholder="পিন (৬+ অক্ষর)"><select id=ty><option>${CFG.reg}<option>${CFG.irr}</select><label>শুরু <input id=st type=date value=${today()}></label><label><input id=me type=checkbox> এটা আমি (অ্যাডমিন)</label><button onclick=addMember()>সদস্য যোগ</button></div>
@@ -113,6 +119,7 @@ function draw() {
   const T = ['হিসাব', 'খরচ', 'জমা', ...(S.adm ? ['মিল', 'সদস্য'] : [])], V = { 'হিসাব': Vh, 'খরচ': Ve, 'জমা': Vd, 'মিল': Vm, 'সদস্য': Vs };
   if (!T.includes(tab)) tab = 'হিসাব';
   $('#app').innerHTML = `<header><h1>${esc(CFG.title)}</h1><span><button class=o onclick=pinChange()>পিন বদলান</button> <button class=o onclick=out()>বের হন</button></span></header>
+${isMealPaused(today()) ? '<p class=meal-pause>আপাতত সবার মিল বন্ধ আছে।</p>' : ''}
 <nav>${T.map(t => `<button class="${t == tab ? 'on' : ''}" onclick="setTab('${t}')">${t}</button>`).join('')}</nav>${V[tab]()}`;
 }
 const loginView = () => { $('#app').innerHTML = `<div id=lg><h1>${esc(CFG.title)}</h1><input id=un placeholder="ইউজারনেম" autocapitalize=none autocomplete=username><input id=pn type=password placeholder="পিন" autocomplete=current-password onkeydown="event.key=='Enter'&&doLogin()"><button onclick=doLogin()>ঢুকুন</button></div>`; };
@@ -145,8 +152,8 @@ const A = {
     await b.commit();
   }),
   // n = number, or null for "back to default"
-  setMeal: (uid, meal, x) => act(() => add('meals', { date, uid, meal, n: x === '' ? null : Math.max(0, +x || 0) })),
-  bulk: (meal, x) => confirm('সবার জন্য, নিশ্চিত?') && act(() => add('meals', { date, uid: '*', meal, n: x })),
+  setMeal: (uid, meal, x) => isMealPaused(date) ? alert(pausedDate) : act(() => add('meals', { date, uid, meal, n: x === '' ? null : Math.max(0, +x || 0) })),
+  bulk: (meal, x) => isMealPaused(date) ? alert(pausedDate) : confirm('সবার জন্য, নিশ্চিত?') && act(() => add('meals', { date, uid: '*', meal, n: x })),
   addMember: () => act(async () => {
     const name = v('nm'), u = v('un').toLowerCase(), pin = $('#pw').value, self = $('#me').checked, start = v('st'), type = v('ty');
     if (!name || !isD(start)) throw Error('নাম আর শুরুর তারিখ দিন');
